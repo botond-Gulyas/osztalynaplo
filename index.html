@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Órarend és Napló</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+        }
+        .container {
+            max-width: 1000px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1, h2 {
+            color: #333;
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .form-group input[type="text"],
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box; /* Fontos! */
+        }
+        button {
+            padding: 10px 15px;
+            margin-right: 10px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .add-btn {
+            background-color: #5cb85c;
+            color: white;
+        }
+        .save-btn {
+            background-color: #007bff;
+            color: white;
+        }
+        .nav-btn {
+            background-color: #ffc107;
+            color: #333;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .week-display {
+            font-size: 1.1em;
+            margin-bottom: 15px;
+            padding: 10px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📅 Órarend és Napló</h1>
+
+    <div class="week-display" id="weekDisplay"></div>
+
+    <button class="nav-btn" onclick="navigateToUrl()">🔗 Tovább egy másik oldalra</button>
+
+    <h2>➕ Új Óra Hozzáadása</h2>
+    <form id="classForm">
+        <div class="form-group">
+            <label for="classDay">Nap:</label>
+            <select id="classDay" required>
+                <option value="Hétfő">Hétfő</option>
+                <option value="Kedd">Kedd</option>
+                <option value="Szerda">Szerda</option>
+                <option value="Csütörtök">Csütörtök</option>
+                <option value="Péntek">Péntek</option>
+                <option value="Szombat">Szombat</option>
+                <option value="Vasárnap">Vasárnap</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="className">Óra Neve (pl. Matematika):</label>
+            <input type="text" id="className" required>
+        </div>
+        <div class="form-group">
+            <label for="classType">Óra Típusa:</label>
+            <select id="classType">
+                <option value="Előadás">Előadás</option>
+                <option value="Gyakorlat">Gyakorlat</option>
+                <option value="Labor">Labor</option>
+                <option value="Konzultáció">Konzultáció</option>
+                <option value="Egyéb">Egyéb</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="classNotes">Mit csináltunk/Jegyzetek:</label>
+            <textarea id="classNotes" rows="3"></textarea>
+        </div>
+        <button type="submit" class="add-btn">➕ Óra Hozzáadása</button>
+        <button type="button" class="save-btn" onclick="saveClasses()">💾 Órák Mentése</button>
+    </form>
+
+    <h2>📊 Órarend</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Nap</th>
+                <th>Óra</th>
+                <th>Típus</th>
+                <th>Jegyzetek/Tartalom</th>
+                <th>Művelet</th>
+            </tr>
+        </thead>
+        <tbody id="classTableBody">
+            </tbody>
+    </table>
+
+</div>
+
+<script>
+    const CLASSES_STORAGE_KEY = 'schoolClasses';
+    const classTableBody = document.getElementById('classTableBody');
+    const classForm = document.getElementById('classForm');
+
+    // --- Munkahét Kijelzése ---
+    function displayCurrentWeek() {
+        const today = new Date();
+        const startOfWeek = new Date(today.setDate(today.getDate() - today.getDay() + 1)); // Hétfő (ha a hétfő a hét első napja)
+        const endOfWeek = new Date(startOfWeek);
+        endOfWeek.setDate(startOfWeek.getDate() + 4); // Péntek (csak munkanapok)
+        
+        const formatter = new Intl.DateTimeFormat('hu-HU', { year: 'numeric', month: 'long', day: 'numeric' });
+        
+        document.getElementById('weekDisplay').innerHTML = 
+            `**Aktuális Munkahét:** ${formatter.format(startOfWeek)} – ${formatter.format(endOfWeek)} (Hétfőtől Péntekig)`;
+    }
+
+    // --- Adatok Betöltése és Kijelzése ---
+    function loadClasses() {
+        const classes = JSON.parse(localStorage.getItem(CLASSES_STORAGE_KEY) || '[]');
+        classTableBody.innerHTML = ''; // Kiüríti a táblát
+        
+        classes.forEach((classData, index) => {
+            appendClassToTable(classData, index);
+        });
+    }
+
+    // --- Adatok Mentése ---
+    function saveClasses() {
+        // Kinyeri az aktuális adatokat a táblázatból
+        const rows = Array.from(classTableBody.querySelectorAll('tr'));
+        const classes = rows.map(row => {
+            const cells = row.querySelectorAll('td');
+            return {
+                day: cells[0].textContent,
+                name: cells[1].textContent,
+                type: cells[2].textContent,
+                notes: cells[3].textContent,
+            };
+        });
+        
+        localStorage.setItem(CLASSES_STORAGE_KEY, JSON.stringify(classes));
+        alert('✅ Órák sikeresen elmentve!');
+    }
+
+    // --- Sor Hozzáadása a Táblázathoz ---
+    function appendClassToTable(classData, index) {
+        const row = classTableBody.insertRow();
+        
+        row.insertCell().textContent = classData.day;
+        row.insertCell().textContent = classData.name;
+        row.insertCell().textContent = classData.type;
+        
+        // Jegyzetek, amik szerkeszthetőek lehetnek
+        const notesCell = row.insertCell();
+        notesCell.textContent = classData.notes;
+        notesCell.contentEditable = "true"; // Lehetővé teszi a szerkesztést közvetlenül a táblában
+        notesCell.title = "Kattints ide a jegyzet szerkesztéséhez és a mentés gombbal mentsd el!";
+
+        // Törlés gomb
+        const actionCell = row.insertCell();
+        const deleteButton = document.createElement('button');
+        deleteButton.textContent = '❌ Törlés';
+        deleteButton.style.backgroundColor = '#dc3545';
+        deleteButton.style.color = 'white';
+        deleteButton.onclick = function() {
+            classTableBody.removeChild(row);
+            saveClasses(); // Automatikusan menti a törlést
+        };
+        actionCell.appendChild(deleteButton);
+    }
+
+    // --- Óra Hozzáadása a Formból ---
+    classForm.addEventListener('submit', function(event) {
+        event.preventDefault();
+        
+        const newClass = {
+            day: document.getElementById('classDay').value,
+            name: document.getElementById('className').value,
+            type: document.getElementById('classType').value,
+            notes: document.getElementById('classNotes').value,
+        };
+        
+        appendClassToTable(newClass);
+        classForm.reset(); // Űrlap ürítése
+        saveClasses(); // Automatikus mentés hozzáadás után
+    });
+
+    // --- Navigáció Másik URL-re ---
+    function navigateToUrl() {
+        // Itt add meg a kívánt URL-t!
+        const targetUrl = 'https://sites.google.com/view/osztlynaplonline/oszt%C3%A1lynapl%C3%B3/napl%C3%B3'; // Cseréld ki erre a saját oldaladra!
+        window.location.href = targetUrl;
+    }
+
+    // --- Inicializálás (Betöltéskor lefut) ---
+    window.onload = function() {
+        displayCurrentWeek();
+        loadClasses(); // Betölti az elmentett órákat
+    };
+</script>
+
+</body>
+</html>
